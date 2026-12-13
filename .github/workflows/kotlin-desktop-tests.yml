@@ -22,6 +22,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v6
 
+      - name: Install Linux build dependencies
+        run: bash ./scripts/linux/install-desktop-build-dependencies.sh
+
       - name: Create optional local properties file
         run: touch local.properties
 
