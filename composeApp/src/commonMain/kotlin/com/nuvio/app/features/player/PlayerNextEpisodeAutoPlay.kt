@@ -16,6 +16,9 @@ import com.nuvio.app.features.streams.StreamAutoPlayMode
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.features.streams.StreamAutoPlaySource
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.PlaybackStreamHistoryRepository
+import com.nuvio.app.features.streams.matchLastUsedStream
+import com.nuvio.app.features.streams.resolveLastUsedStream
 import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 import kotlinx.coroutines.CompletableDeferred
@@ -78,6 +81,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     previousJob: Job?,
     nextEpisodeInfo: NextEpisodeInfo?,
     allEpisodes: List<MetaVideo>,
+    profileId: Int,
     parentMetaId: String,
     parentMetaType: String,
     contentType: String?,
@@ -95,6 +99,14 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     val nextVideoId = nextEpisodeInfo?.videoId ?: return null
     val nextVideo = allEpisodes.firstOrNull { video -> video.id == nextVideoId } ?: return null
     if (nextEpisodeInfo.hasAired != true) return null
+    val lastUsedHistory = resolveLastUsedStream(
+        currentVideoId = nextVideo.id,
+        episodes = allEpisodes,
+        currentSeason = nextVideo.season,
+        currentEpisode = nextVideo.episode,
+    ) { historyVideoId ->
+        PlaybackStreamHistoryRepository.get(profileId, parentMetaId, historyVideoId)
+    }
 
     val downloadedNextEpisode = DownloadsRepository.findPlayableDownload(
         parentMetaId = parentMetaId,
@@ -219,6 +231,9 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 installedAddonNames = installedAddonNames,
                 selectedAddons = effectiveSelectedAddons,
                 selectedPlugins = effectiveSelectedPlugins,
+                preferredStream = lastUsedHistory?.let { history ->
+                    matchLastUsedStream(history, streams)?.stream
+                },
                 preferredBingeGroup = preferredBingeGroup,
                 preferBingeGroupInSelection = settings.streamAutoPlayPreferBingeGroup,
                 bingeGroupOnly = bingeGroupOnlyManualMode,
@@ -236,6 +251,9 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 installedAddonNames = installedAddonNames,
                 selectedAddons = effectiveSelectedAddons,
                 selectedPlugins = effectiveSelectedPlugins,
+                preferredStream = lastUsedHistory?.let { history ->
+                    matchLastUsedStream(history, streams)?.stream
+                },
                 preferredBingeGroup = preferredBingeGroup,
                 preferBingeGroupInSelection = true,
                 bingeGroupOnly = true,
@@ -246,7 +264,29 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
 
         val selectionCoordinator = NextEpisodeStreamSelectionCoordinator(
             selectAfterDelay = ::trySelectStream,
-            selectPreferred = ::tryBingeGroupOnly,
+            selectPreferred = { streams ->
+                val lastUsed = lastUsedHistory?.let { history ->
+                    matchLastUsedStream(history, streams)?.stream
+                }
+                val selectedLastUsed = lastUsed?.let { candidate ->
+                    StreamAutoPlaySelector.selectAutoPlayStream(
+                        streams = streams,
+                        mode = effectiveMode,
+                        regexPattern = effectiveRegex,
+                        source = effectiveSource,
+                        installedAddonNames = installedAddonNames,
+                        selectedAddons = effectiveSelectedAddons,
+                        selectedPlugins = effectiveSelectedPlugins,
+                        preferredStream = candidate,
+                        preferredBingeGroup = preferredBingeGroup,
+                        preferBingeGroupInSelection = settings.streamAutoPlayPreferBingeGroup,
+                        bingeGroupOnly = bingeGroupOnlyManualMode,
+                        debridEnabled = debridSettings.canResolvePlayableLinks,
+                        activeResolverProviderId = debridSettings.activeResolverProviderId,
+                    )
+                }
+                selectedLastUsed ?: tryBingeGroupOnly(streams)
+            },
         )
 
         fun applySelectionDecision(decision: NextEpisodeStreamSelectionDecision) {

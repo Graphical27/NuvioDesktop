@@ -52,6 +52,7 @@ object StreamAutoPlaySelector {
         bingeGroupOnly: Boolean = false,
         debridEnabled: Boolean = true,
         activeResolverProviderId: String? = null,
+        preferredStream: StreamItem? = null,
     ): StreamItem? =
         evaluateAutoPlayStream(
             streams = streams,
@@ -61,6 +62,7 @@ object StreamAutoPlaySelector {
             installedAddonNames = installedAddonNames,
             selectedAddons = selectedAddons,
             selectedPlugins = selectedPlugins,
+            preferredStream = preferredStream,
             preferredBingeGroup = preferredBingeGroup,
             preferBingeGroupInSelection = preferBingeGroupInSelection,
             bingeGroupOnly = bingeGroupOnly,
@@ -81,6 +83,7 @@ object StreamAutoPlaySelector {
         bingeGroupOnly: Boolean = false,
         debridEnabled: Boolean = true,
         activeResolverProviderId: String? = null,
+        preferredStream: StreamItem? = null,
     ): StreamAutoPlayEvaluation {
         if (streams.isEmpty()) return StreamAutoPlayEvaluation()
 
@@ -113,12 +116,18 @@ object StreamAutoPlaySelector {
         val preferredReadyStream = bingeGroupCandidates.firstOrNull { stream ->
             stream.isAutoPlayable(debridEnabled, activeResolverProviderId)
         }
+        val lastUsedBingeGroupCandidate = preferredStream?.takeIf { stream ->
+            stream in candidateStreams &&
+                (!bingeGroupOnly || normalizeBingeGroup(stream.behaviorHints.bingeGroup) == targetBingeGroup) &&
+                stream.isAutoPlayable(debridEnabled, activeResolverProviderId)
+        }
         if (bingeGroupOnly) {
-            val readyStreams = preferredReadyStream?.let(::listOf).orEmpty()
+            val selected = lastUsedBingeGroupCandidate ?: preferredReadyStream
+            val readyStreams = selected?.let(::listOf).orEmpty()
             return StreamAutoPlayEvaluation(
-                stream = preferredReadyStream,
+                stream = selected,
                 readyStreams = readyStreams,
-                hasPendingDebridCandidate = preferredReadyStream == null &&
+                hasPendingDebridCandidate = selected == null &&
                     bingeGroupCandidates.any {
                         it.isPendingDebridAutoPlay(debridEnabled, activeResolverProviderId)
                     },
@@ -127,7 +136,7 @@ object StreamAutoPlaySelector {
         if (mode == StreamAutoPlayMode.MANUAL) {
             return StreamAutoPlayEvaluation()
         }
-        val preferredStream = if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
+        val preferredBingeStream = if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
             candidateStreams.firstOrNull { stream ->
                 stream.behaviorHints.bingeGroup == targetBingeGroup &&
                     stream.isAutoPlayable(debridEnabled, activeResolverProviderId)
@@ -180,13 +189,17 @@ object StreamAutoPlaySelector {
                 }
             }
         }
-        if (matchingStreams.isEmpty() && preferredStream == null) return StreamAutoPlayEvaluation()
+        val lastUsedStream = lastUsedBingeGroupCandidate?.takeIf { candidate ->
+            matchingStreams.any { it == candidate }
+        }
+        if (matchingStreams.isEmpty() && preferredBingeStream == null) return StreamAutoPlayEvaluation()
 
         val readyStreams = buildList {
-            preferredStream?.let(::add)
+            lastUsedStream?.let(::add)
+            preferredBingeStream?.takeIf { it != lastUsedStream }?.let(::add)
             matchingStreams
                 .filter { it.isAutoPlayable(debridEnabled, activeResolverProviderId) }
-                .filterNot { it == preferredStream }
+                .filterNot { it == lastUsedStream || it == preferredBingeStream }
                 .forEach(::add)
         }
         val selected = readyStreams.firstOrNull()

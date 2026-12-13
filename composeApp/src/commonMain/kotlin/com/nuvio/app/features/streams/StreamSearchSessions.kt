@@ -252,6 +252,7 @@ private fun CoroutineScope.launchStreamSearchTasks(
                     payload = payload,
                     addonName = addon.addonName,
                     addonId = addon.addonId,
+                    addonTransportUrl = addon.manifest.transportUrl,
                     addonLogo = addon.manifest.logoUrl,
                 )
             }.fold(

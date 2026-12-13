@@ -50,6 +50,8 @@ data class StreamItem(
      */
     val usenetSeason: Int? = null,
     val usenetEpisode: Int? = null,
+    /** Add-on endpoint captured from the current manifest; used for provider history only. */
+    val addonTransportUrl: String? = null,
 ) {
     val streamLabel: String
         get() = name?.takeIf { it.isNotBlank() } ?: "Stream"
@@ -353,6 +355,8 @@ data class StreamsUiState(
     val isDirectAutoPlayFlow: Boolean = false,
     val showDirectAutoPlayOverlay: Boolean = false,
     val overlayMessage: String? = null,
+    /** Fresh result that matches the last stream identity saved for this video or an earlier episode. */
+    val preferredStream: StreamItem? = null,
 ) {
     val filteredGroups: List<AddonStreamGroup>
         get() = if (selectedFilter == null) groups

@@ -224,6 +224,7 @@ fun StreamsScreen(
             season = seasonNumber,
             episode = episodeNumber,
             manualSelection = manualSelection,
+            parentMetaType = parentMetaType,
         )
     }
 
@@ -257,6 +258,7 @@ fun StreamsScreen(
             season = seasonNumber,
             episode = episodeNumber,
             manualSelection = manualSelection,
+            parentMetaType = parentMetaType,
         )
     }
 

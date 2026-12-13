@@ -44,6 +44,7 @@ import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamLaunchStore
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
+import com.nuvio.app.features.streams.PlaybackStreamHistoryRepository
 import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.streams.StreamsScreen
 import com.nuvio.app.features.streams.shouldShowAutoPlayLoading
@@ -169,6 +170,20 @@ internal fun StreamDestination(
             language = meta?.language?.takeIf { it.isNotBlank() } ?: fallbackLanguage,
             country = meta?.country,
         )
+    }
+
+    suspend fun openExternalPlayerAndRecord(playerLaunch: PlayerLaunch): Boolean {
+        val opened = openExternalPlayback(playerLaunch)
+        PlaybackStreamHistoryRepository.recordExternalOpen(
+            opened = opened,
+            profileId = playerLaunch.profileId,
+            metaId = playerLaunch.parentMetaId,
+            videoId = playerLaunch.videoId ?: playerLaunch.parentMetaId,
+            metaType = playerLaunch.parentMetaType,
+            stream = playerLaunch.stream,
+            positionMs = playerLaunch.initialPositionMs,
+        )
+        return opened
     }
 
     suspend fun serverResumePositionMs(stream: StreamItem): Long? {
@@ -378,7 +393,7 @@ internal fun StreamDestination(
                     sourceAutoSelected = true,
                 )
                 if (playerSettings.externalPlayerEnabled) {
-                    openExternalPlayback(playerLaunch)
+                    openExternalPlayerAndRecord(playerLaunch)
                     StreamsRepository.cancelLoading()
                     StreamsRepository.setOverlayVisible(false)
                     return@launch
@@ -474,7 +489,7 @@ internal fun StreamDestination(
                 sourceAutoSelected = true,
             )
             if (externalPlayerSupported && playerSettings.externalPlayerEnabled && cached.clearKeys == null) {
-                openExternalPlayback(playerLaunch)
+                openExternalPlayerAndRecord(playerLaunch)
                 StreamsRepository.cancelLoading()
                 StreamsRepository.setOverlayVisible(false)
                 reuseNavigated = true
@@ -591,6 +606,7 @@ internal fun StreamDestination(
                             season = launch.seasonNumber,
                             episode = launch.episodeNumber,
                             manualSelection = launch.manualSelection,
+                            parentMetaType = launch.parentMetaType,
                         )
                     }
                     return@LaunchedEffect
@@ -694,7 +710,7 @@ internal fun StreamDestination(
             sourceAutoSelected = true,
         )
         if (externalPlayerSupported && playerSettings.externalPlayerEnabled && stream.serverTarget == null && stream.behaviorHints.clearKeys == null) {
-            openExternalPlayback(playerLaunch)
+            openExternalPlayerAndRecord(playerLaunch)
             StreamsRepository.consumeAutoPlay()
             StreamsRepository.cancelLoading()
             return@LaunchedEffect
@@ -830,6 +846,7 @@ internal fun StreamDestination(
                                 season = launch.seasonNumber,
                                 episode = launch.episodeNumber,
                                 manualSelection = launch.manualSelection,
+                                parentMetaType = launch.parentMetaType,
                             )
                         }
                     }
@@ -943,7 +960,7 @@ internal fun StreamDestination(
         // External players cannot be handed ClearKey keys.
         if (!forceInternal && externalPlayerSupported && stream.behaviorHints.clearKeys == null && (forceExternal || playerSettings.externalPlayerEnabled)) {
             streamRouteScope.launch {
-                openExternalPlayback(playerLaunch)
+                openExternalPlayerAndRecord(playerLaunch)
                 StreamsRepository.cancelLoading()
             }
             return
@@ -973,8 +990,21 @@ internal fun StreamDestination(
     )
     val partySource = party?.media?.takeIf { it.key == contentKey }?.source
     val partySourceLabel = stringResource(Res.string.party_source)
-    val streamHighlight: (StreamItem) -> String? = remember(partySource, partySourceLabel) {
-        { stream -> if (partySource?.matches(stream) == true) partySourceLabel else null }
+    val lastUsedStreamLabel = stringResource(Res.string.streams_last_used)
+    val preferredStream = streamsUiState.preferredStream
+    val streamHighlight: (StreamItem) -> String? = remember(
+        partySource,
+        partySourceLabel,
+        preferredStream,
+        lastUsedStreamLabel,
+    ) {
+        { stream ->
+            when {
+                partySource?.matches(stream) == true -> partySourceLabel
+                preferredStream != null && preferredStream == stream -> lastUsedStreamLabel
+                else -> null
+            }
+        }
     }
     val sharedLabel = stringResource(Res.string.party_shared_by, party?.member(party.hostMemberId)?.displayName.orEmpty())
     val isHost = party?.isHost == true

@@ -19,6 +19,7 @@ object StreamParser {
         addonName: String,
         addonId: String,
         addonLogo: String? = null,
+        addonTransportUrl: String? = null,
     ): List<StreamItem> {
         val root = json.parseToJsonElement(payload).jsonObject
         val streamsArray = root["streams"] as? JsonArray ?: return emptyList()
@@ -52,6 +53,7 @@ object StreamParser {
                 sources = obj.stringList("sources"),
                 addonName = addonName,
                 addonId = addonId,
+                addonTransportUrl = addonTransportUrl,
                 addonLogo = addonLogo,
                 streamType = normalizeStreamType(obj.string("type")),
                 clientResolve = clientResolve,

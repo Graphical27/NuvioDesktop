@@ -44,6 +44,7 @@ import com.nuvio.app.features.streams.StreamLinkCacheRepository
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.PlaybackStreamHistoryRepository
 import com.nuvio.app.features.streams.hasLikelyExpiringPlaybackCredentials
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.usenet.UsenetPlayback
@@ -119,6 +120,38 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         if (bg != null && parentMetaId.isNotBlank()) {
             BingeGroupCacheRepository.save(parentMetaId, bg, currentStreamFilename, currentStreamInfoHash)
         }
+    }
+
+    LaunchedEffect(
+        playbackSnapshot.isPlaying,
+        playbackSnapshotKey,
+        activePlaybackKey,
+        activeSourceUrl,
+        p2pResolvedSourceUrl,
+        playerControllerSourceUrl,
+        initialLoadCompleted,
+        activeVideoId,
+        activeSeasonNumber,
+        activeEpisodeNumber,
+        activeStream,
+    ) {
+        if (
+            !playbackSnapshot.isPlaying ||
+            !initialLoadCompleted ||
+            playbackSnapshotKey != activePlaybackKey ||
+            playerControllerSourceUrl != (p2pResolvedSourceUrl ?: activeSourceUrl)
+        ) return@LaunchedEffect
+
+        val selectedStream = activeStream ?: return@LaunchedEffect
+        val selectedVideoId = activeVideoId?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+        PlaybackStreamHistoryRepository.record(
+            profileId = profileId,
+            metaId = parentMetaId,
+            videoId = selectedVideoId,
+            metaType = parentMetaType,
+            stream = selectedStream,
+            positionMs = playbackSnapshot.positionMs,
+        )
     }
 
     LaunchedEffect(activePlaybackKey, activeSourceUrl, activeSourceAudioUrl, activeSourceHeaders, activeSourceResponseHeaders) {

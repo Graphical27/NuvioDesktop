@@ -13,6 +13,7 @@ import com.nuvio.app.features.player.ExternalPlayerPlatform
 import com.nuvio.app.features.player.PlayerLaunch
 import com.nuvio.app.features.player.PlayerLaunchStore
 import com.nuvio.app.features.player.PlayerScreen
+import com.nuvio.app.features.streams.PlaybackStreamHistoryRepository
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
 import com.nuvio.app.navigation.NuvioNavigator
 import com.nuvio.app.navigation.PlayerRoute
@@ -114,8 +115,8 @@ internal fun PlayerDestination(
                 logo = launch.logo,
                 poster = launch.poster,
                 background = launch.background,
-                seasonNumber = launch.seasonNumber,
-                episodeNumber = launch.episodeNumber,
+                seasonNumber = request.season ?: launch.seasonNumber,
+                episodeNumber = request.episode ?: launch.episodeNumber,
                 episodeTitle = launch.episodeTitle,
                 episodeThumbnail = launch.episodeThumbnail,
                 streamTitle = request.streamTitle ?: launch.streamTitle,
@@ -125,11 +126,12 @@ internal fun PlayerDestination(
                 providerName = launch.providerName,
                 providerAddonId = launch.providerAddonId,
                 contentType = launch.contentType,
-                videoId = launch.videoId,
+                videoId = request.videoId ?: launch.videoId,
                 parentMetaId = launch.parentMetaId,
                 parentMetaType = launch.parentMetaType,
                 initialPositionMs = request.resumePositionMs,
                 subtitleExtras = launch.subtitleExtras,
+                stream = request.stream ?: launch.stream,
             )
             onExternalPlayerLaunch(playerLaunch)
             val intentResult = ExternalPlayerPlatform.buildIntent(
@@ -144,6 +146,15 @@ internal fun PlayerDestination(
                     } else if (externalPlayerId == "infuse") {
                         popBack()
                     }
+                    PlaybackStreamHistoryRepository.recordExternalOpen(
+                        opened = launched,
+                        profileId = launch.profileId,
+                        metaId = launch.parentMetaId,
+                        videoId = request.videoId ?: launch.videoId ?: launch.parentMetaId,
+                        metaType = launch.parentMetaType,
+                        stream = request.stream ?: launch.stream,
+                        positionMs = request.resumePositionMs,
+                    )
                 }
                 ExternalPlayerIntentResult.NotConfigured -> {
                     NuvioToastController.show(externalPlayerNotConfiguredText)

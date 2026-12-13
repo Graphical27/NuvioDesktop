@@ -921,6 +921,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                             season = activeSeasonNumber,
                             episode = activeEpisodeNumber,
                             episodeTitle = activeEpisodeTitle,
+                            videoId = activeVideoId,
+                            stream = activeStream,
                         ),
                     )
                 }
@@ -1660,6 +1662,8 @@ private fun PlayerScreenRuntime.openInExternalPlayer() {
             sourceHeaders = activeSourceHeaders,
             resumePositionMs = playbackSnapshot.positionMs,
             subtitles = loadedSubtitles,
+            videoId = activeVideoId,
+            stream = activeStream,
         ),
     )
 }

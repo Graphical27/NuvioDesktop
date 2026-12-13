@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.watchprogress.WatchProgressPlaybackSession
 
 data class ExternalPlayerApp(
@@ -27,6 +28,8 @@ data class ExternalPlayerPlaybackRequest(
     val skipSegmentsJson: String? = null,
     val durationMs: Long? = null,
     val playbackSession: WatchProgressPlaybackSession? = null,
+    val videoId: String? = null,
+    val stream: StreamItem? = null,
 ) {
     /**
      * Builds a display title for external players.

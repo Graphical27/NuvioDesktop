@@ -579,6 +579,7 @@ internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
         previousJob = nextEpisodeAutoPlayJob,
         nextEpisodeInfo = nextEpisodeInfo,
         allEpisodes = playerMetaVideos,
+        profileId = profileId,
         parentMetaId = parentMetaId,
         parentMetaType = parentMetaType,
         contentType = contentType,

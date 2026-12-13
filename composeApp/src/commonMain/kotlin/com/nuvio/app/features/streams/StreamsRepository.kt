@@ -60,7 +60,15 @@ object StreamsRepository {
     ): String =
         "$type::$videoId::$season::$episode::$manualSelection"
 
-    fun load(type: String, videoId: String, parentMetaId: String? = null, season: Int? = null, episode: Int? = null, manualSelection: Boolean = false) {
+    fun load(
+        type: String,
+        videoId: String,
+        parentMetaId: String? = null,
+        season: Int? = null,
+        episode: Int? = null,
+        manualSelection: Boolean = false,
+        parentMetaType: String? = null,
+    ) {
         PluginRepository.setLocalPluginSearchPaused(false)
         load(
             type = type,
@@ -69,11 +77,20 @@ object StreamsRepository {
             season = season,
             episode = episode,
             manualSelection = manualSelection,
+            parentMetaType = parentMetaType,
             forceRefresh = false,
         )
     }
 
-    fun reload(type: String, videoId: String, parentMetaId: String? = null, season: Int? = null, episode: Int? = null, manualSelection: Boolean = false) {
+    fun reload(
+        type: String,
+        videoId: String,
+        parentMetaId: String? = null,
+        season: Int? = null,
+        episode: Int? = null,
+        manualSelection: Boolean = false,
+        parentMetaType: String? = null,
+    ) {
         PluginRepository.setLocalPluginSearchPaused(false)
         load(
             type = type,
@@ -82,11 +99,21 @@ object StreamsRepository {
             season = season,
             episode = episode,
             manualSelection = manualSelection,
+            parentMetaType = parentMetaType,
             forceRefresh = true,
         )
     }
 
-    private fun load(type: String, videoId: String, parentMetaId: String?, season: Int?, episode: Int?, manualSelection: Boolean, forceRefresh: Boolean) {
+    private fun load(
+        type: String,
+        videoId: String,
+        parentMetaId: String?,
+        season: Int?,
+        episode: Int?,
+        manualSelection: Boolean,
+        parentMetaType: String?,
+        forceRefresh: Boolean,
+    ) {
         val pluginUiState = if (AppFeaturePolicy.pluginsEnabled) {
             PluginRepository.initialize()
             PluginRepository.uiState.value
@@ -149,6 +176,25 @@ object StreamsRepository {
             autoPlayMode == StreamAutoPlayMode.MANUAL
         val isDirectAutoPlayFlow = isAutoPlayEnabled || bingeGroupDirectFlow
 
+        val historyMetaId = parentMetaId?.takeIf(String::isNotBlank) ?: videoId
+        val historyMetaType = parentMetaType?.takeIf(String::isNotBlank) ?: type
+        val episodeMetadata = if (
+            season != null && episode != null && !historyMetaType.equals("movie", ignoreCase = true)
+        ) {
+            MetaDetailsRepository.peek(historyMetaType, historyMetaId)?.videos.orEmpty()
+        } else {
+            emptyList()
+        }
+        val historyProfileId = ProfileRepository.activeProfileId
+        val lastUsedHistory = resolveLastUsedStream(
+            currentVideoId = videoId,
+            episodes = episodeMetadata,
+            currentSeason = season,
+            currentEpisode = episode,
+        ) { historyVideoId ->
+            PlaybackStreamHistoryRepository.get(historyProfileId, historyMetaId, historyVideoId)
+        }
+
         if (isDirectAutoPlayFlow) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
@@ -174,6 +220,9 @@ object StreamsRepository {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 groups = listOf(presentedGroup),
+                preferredStream = lastUsedHistory?.let { history ->
+                    matchLastUsedStream(history, presentedGroup.streams)?.stream
+                },
                 autoPlayDecided = true,
                 activeAddonIds = setOf("embedded"),
                 isAnyLoading = false,
@@ -308,6 +357,9 @@ object StreamsRepository {
                     installedAddonNames = installedAddonNames,
                     selectedAddons = playerSettings.streamAutoPlaySelectedAddons,
                     selectedPlugins = playerSettings.streamAutoPlaySelectedPlugins,
+                    preferredStream = lastUsedHistory?.let { history ->
+                        matchLastUsedStream(history, _uiState.value.groups.flatMap { it.streams })?.stream
+                    },
                     preferredBingeGroup = persistedBingeGroup,
                     preferBingeGroupInSelection = persistedBingeGroup != null,
                     bingeGroupOnly = bingeGroupOnly,
@@ -338,9 +390,25 @@ object StreamsRepository {
             fun updateAutoPlayAfterStreamsChanged() {
                 if (!isDirectAutoPlayFlow || autoSelectTriggered) return
 
+                val current = _uiState.value
+                val allStreams = current.groups.flatMap { it.streams }
+                val lastUsedMatch = lastUsedHistory?.let { history ->
+                    matchLastUsedStream(history, allStreams)?.stream
+                }
+                if (current.preferredStream != lastUsedMatch) {
+                    _uiState.update { state -> state.copy(preferredStream = lastUsedMatch) }
+                }
+
+                val isLastUsedProviderLoading = lastUsedHistory?.let { history ->
+                    val providerId = history.stream.addonId
+                    current.groups.any { group ->
+                        group.isLoading && streamProviderIdentity(group.addonId) == providerId
+                    }
+                } == true
+                if (!timeoutElapsed && lastUsedMatch == null && isLastUsedProviderLoading) return
+
                 // Try binge group + filename first (most precise), then infoHash
                 if (persistedBingeGroup != null && !timeoutElapsed) {
-                    val allStreams = _uiState.value.groups.flatMap { it.streams }
                     // Filename match
                     if (persistedFilename != null) {
                         val nextFilename = run {
@@ -415,8 +483,12 @@ object StreamsRepository {
                         preferredGroupIds = preferredGroupIds,
                     )
                     val anyLoading = updated.any { it.isLoading }
+                    val preferredStream = lastUsedHistory?.let { history ->
+                        matchLastUsedStream(history, updated.flatMap { it.streams })?.stream
+                    }
                     current.copy(
                         groups = updated,
+                        preferredStream = preferredStream,
                         isAnyLoading = anyLoading,
                         emptyStateReason = updated.toEmptyStateReason(anyLoading),
                     )
@@ -515,8 +587,12 @@ object StreamsRepository {
                                 preferredGroupIds = preferredGroupIds,
                             )
                             val anyLoading = updated.any { it.isLoading }
+                            val preferredStream = lastUsedHistory?.let { history ->
+                                matchLastUsedStream(history, updated.flatMap { it.streams })?.stream
+                            }
                             current.copy(
                                 groups = updated,
+                                preferredStream = preferredStream,
                                 isAnyLoading = anyLoading,
                                 emptyStateReason = updated.toEmptyStateReason(anyLoading),
                             )
