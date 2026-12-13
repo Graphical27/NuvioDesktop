@@ -22,6 +22,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v6
 
+      - name: Create optional local properties file
+        run: touch local.properties
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
